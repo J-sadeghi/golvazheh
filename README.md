@@ -6,7 +6,7 @@ A bilingual (Persian and English) party game for one shared phone. Teams guess t
 
 1. Press **Start New Game**, choose the teams, number of words and time, then **Start game**.
 2. Give the phone to the team shown on the screen and press **Ready? Start!**
-3. Press **Correct** when your team guesses the word, or **Skip** to see it again later.
+3. Press **Correct** when your team guesses the word, or, in round one only, **Skip** to see it again later. In rounds two and three a team stays on its word until it is guessed or the time is up.
 4. When every word has been guessed, the next round starts with the same words, shuffled again.
 
 **Counted something wrong?** Tap **Edit scores** before a turn, while paused, after a turn, after a round or on the final screen, and use **−** and **+**. Points of earlier rounds can be corrected too.
@@ -52,6 +52,7 @@ hard: Souffle =souffle
 ```
 
 - `*` marks a funny word. `=name` links a Persian and an English word with the same meaning, so a mixed game never contains both.
+- The Persian list is for clear, everyday Persian: no foreign names of people, films or characters.
 - An entry has at most two words. A Persian half-space does not start a new word.
 
 Then run the command below. It checks every entry and rebuilds the word files used by the app, keeping the ids of existing words.

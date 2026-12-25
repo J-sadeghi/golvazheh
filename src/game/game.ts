@@ -76,7 +76,9 @@ export const totals = (g: Game): number[] => g.teams.map((_, t) => g.scores.redu
 export const isPaused = (g: Game): boolean => g.phase === 'play' && g.turn.endAt == null;
 /** Scores may be corrected whenever the clock stands still. */
 export const canAdjust = (g: Game): boolean => g.phase !== 'play' || isPaused(g);
-export const canSkip = (g: Game): boolean => g.queue.length > 1 && (!g.skipLimit || g.turn.skips < g.skipLimit);
+/** Skipping belongs to round one. After that a team stays on its word until it is guessed or the time is up. */
+export const hasSkip = (g: Game): boolean => g.round === 0;
+export const canSkip = (g: Game): boolean => hasSkip(g) && g.queue.length > 1 && (!g.skipLimit || g.turn.skips < g.skipLimit);
 
 /** Best team first; equal scores share a rank. */
 export function ranking(g: Game): { team: number; total: number; rank: number }[] {

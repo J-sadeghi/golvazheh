@@ -53,6 +53,45 @@ test('skip limit and last word', () => {
   assert.equal(one.turn.skips, 0);
 });
 
+test('rounds two and three: no skipping, the word stays until it is guessed or the time is up', () => {
+  let g = startTurn(make(5, 2), T0);
+  for (let i = 1; i <= 5; i++) g = correct(g, T0 + i * 1000);
+  for (const round of [1, 2]) {
+    g = startTurn(nextRound(g), T0);
+    assert.equal(g.round, round);
+    const word = currentCard(g)!.id;
+    assert.equal(canSkip(g), false);
+    assert.equal(skip(g, T0 + 1000), g);
+    assert.equal(currentCard(resume(pause(g, T0 + 2000), T0 + 3000))!.id, word, 'pausing is no way out');
+    for (let i = 1; i <= 5; i++) g = correct(g, T0 + i * 1000);
+  }
+  assert.equal(g.phase, 'result');
+});
+
+test('a guessed word is never shown again in the same round; every round has the same words', () => {
+  for (let n = 0; n < 60; n++) {
+    let g = make(20, 2 + (n % 3)); let now = T0;
+    const all = g.words.map((w) => w.id).sort();
+    for (let round = 0; round < 3; round++) {
+      const guessed = new Set<string>();
+      while (g.phase === 'ready' || g.phase === 'play' || g.phase === 'turnEnd') {
+        if (g.phase === 'ready') g = startTurn(g, now);
+        else if (g.phase === 'turnEnd') g = nextTurn(g);
+        else {
+          const id = currentCard(g)!.id;
+          assert.ok(!guessed.has(id), 'only words that are still open');
+          now += 5000;
+          const before = g.turn.score;
+          g = Math.random() < 0.3 ? skip(g, now) : Math.random() < 0.5 ? correct(g, now) : tick(g, now);
+          if (g.turn.score > before) guessed.add(id);
+        }
+      }
+      assert.deepEqual([...guessed].sort(), all);
+      if (round < 2) g = nextRound(g);
+    }
+  }
+});
+
 test('undo restores score, word, queue and counters, once', () => {
   const g = startTurn(make(5, 2, 1), T0);
   const c = undo(correct(g, T0 + 1000), T0 + 1500);

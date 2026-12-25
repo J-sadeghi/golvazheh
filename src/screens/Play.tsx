@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Button, Confetti, FlowerClock, Icon, Petals, useI18n } from '../app/ui.tsx';
 import { useNow } from '../app/hooks.ts';
-import { canSkip, currentCard, isPaused, nextTeamIndex, ranking, teamIndex, timeLeft, totals, type Game } from '../game/game.ts';
+import { canSkip, currentCard, hasSkip, isPaused, nextTeamIndex, ranking, teamIndex, timeLeft, totals, type Game } from '../game/game.ts';
 
 export interface PlayProps {
   game: Game;
@@ -92,11 +92,11 @@ function Turn({ game: g, onCorrect, onSkip, onUndo, onPause }: PlayProps) {
         <button type="button" className="undo" onClick={onUndo} disabled={!g.turn.undo} data-testid="undo"><Icon name="undo" size={18} />{t.undo}</button>
         <span data-testid="score"><b>{num(g.turn.score)}</b> {t.turnScore}</span>
       </div>
-      <div className="answers">
+      <div className={`answers ${hasSkip(g) ? '' : 'one'}`}>
         <Button kind="green" onClick={onCorrect} data-testid="correct"><Icon name="check" size={28} />{t.correct}</Button>
-        <Button kind="orange" onClick={onSkip} disabled={!canSkip(g)} data-testid="skip">
+        {hasSkip(g) && <Button kind="orange" onClick={onSkip} disabled={!canSkip(g)} data-testid="skip">
           <span>{t.skip}{g.skipLimit > 0 && <small>{fill(t.skipsLeft, { n: Math.max(0, g.skipLimit - g.turn.skips) })}</small>}</span>
-        </Button>
+        </Button>}
       </div>
     </main>
   );

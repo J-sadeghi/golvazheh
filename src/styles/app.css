@@ -201,6 +201,7 @@ textarea.field { resize: vertical; }
 .turn-info b { font-size: 18px; color: var(--ink); } .turn-info > span:last-child { text-align: end; }
 .undo { min-height: 44px; padding: 0 14px; border-radius: 14px; background: var(--soft); color: var(--ink); display: flex; align-items: center; gap: 6px; font-weight: 600; } .undo:disabled { opacity: .4; }
 .answers { display: grid; grid-template-columns: 1.7fr 1fr; gap: 10px; }
+.answers.one { grid-template-columns: 1fr; }
 .answers .btn { min-height: clamp(68px, 13vh, 96px); font-size: 20px; padding: 8px; font-weight: 800; } .answers small { display: block; font-size: 13px; font-weight: 600; }
 
 .centered { align-items: center; justify-content: space-evenly; text-align: center; }

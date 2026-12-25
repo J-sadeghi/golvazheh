@@ -397,6 +397,30 @@ const tests = {
     const all = new Set((await Promise.all([1, 2, 3, 4].map(run))).flatMap((x) => [...x]));
     for (const x of ['ready', 'turn', 'paused', 'turn-end', 'round-end']) assert.ok(all.has(x), `never reached ${x}`);
   },
+  async 'skip only in round one; guessed words never come back to the other team'() {
+    for (const lang of ['fa', 'en']) {
+      const p = await open({ lang, store: { settings: { ...SETTINGS, wordLang: lang } } });
+      await startGame(p);
+      const all = (await p.game()).words.map((w) => w.word).sort();
+      for (let round = 0; round < 3; round++) {
+        const guessed = [];
+        if (round) await p.shot(`16-ready-${round}-${lang}`);
+        await p.tap('start-turn');
+        assert.equal(await p.page.getByTestId('skip').count(), round ? 0 : 1, `round ${round + 1}`);
+        if (!round) await p.answer('skip');
+        for (let i = 0; i < 2; i++) { guessed.push(await p.text('word')); await p.answer(); }
+        if (round) await p.shot(`16-turn-${round}-${lang}`);
+        await p.noOverflow('turn without skip');
+        const stuck = await p.text('word');
+        await p.page.clock.runFor(61000); await p.wait('turn-end'); await p.tap('next-turn'); await p.tap('start-turn');
+        for (let i = 0; i < 3; i++) { const w = await p.text('word'); assert.ok(!guessed.includes(w), 'the other team saw a guessed word'); guessed.push(w); await p.answer(); }
+        assert.ok(guessed.includes(stuck), 'the word nobody guessed comes back');
+        assert.deepEqual(guessed.sort(), all, 'the same words in every round');
+        if (round < 2) await p.tap('next-round');
+      }
+      await p.wait('result'); await p.ctx.close();
+    }
+  },
   async 'a mistaken last answer can be undone after the round has ended'() {
     const p = await open({ store: { settings: SETTINGS } });
     await startGame(p); await p.tap('start-turn'); for (let i = 0; i < 5; i++) await p.answer();

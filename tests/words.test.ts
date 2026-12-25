@@ -62,3 +62,10 @@ test('custom words are checked', () => {
   assert.equal(checkWord('ice-cream', taken).error, 'duplicate');
   assert.deepEqual(checkWord('  «سيب  زميني» ', taken), { word: 'سیب زمینی', key: 'سیبزمینی', error: null });
 });
+
+test('fa: no foreign names of people, films or characters', () => {
+  const words = new Set((JSON.parse(readFileSync(new URL('../src/data/words.fa.json', import.meta.url), 'utf8')) as { word: string }[]).map((w) => w.word));
+  for (const name of ['ویلی ونکا', 'هری پاتر', 'دارث ویدر', 'گندالف', 'بتمن', 'میکی موس', 'ریک‌ومورتی', 'هومر سیمپسون', 'ژان والژان', 'زئوس', 'شکسپیر', 'بیل گیتس']) {
+    assert.ok(!words.has(name), name);
+  }
+});
