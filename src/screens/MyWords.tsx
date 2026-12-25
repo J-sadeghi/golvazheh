@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Choice, Icon, TopBar, useI18n, type DialogData } from '../app/ui.tsx';
-import { checkWord, wordKey, type Reject } from '../game/text.ts';
+import { checkWord, langOf, wordKey, type Reject } from '../game/text.ts';
 import type { Card, Lang } from '../game/types.ts';
 
 export function MyWords({ words, setWords, onBack, ask }: { words: Card[]; setWords: (l: Card[]) => void; onBack: () => void; ask: (d: DialogData) => void }) {
@@ -18,7 +18,7 @@ export function MyWords({ words, setWords, onBack, ask }: { words: Card[]; setWo
       const { word, key, error } = checkWord(line, taken);
       if (error) { bad.push({ word: line.trim(), why: error }); continue; }
       taken.add(key);
-      good.push({ id: `my_${key}`, word, language });
+      good.push({ id: `my_${key}`, word, language: langOf(word, language) });
     }
     if (!good.length && !bad.length) bad.push({ word: '', why: 'empty' });
     setWords([...good.reverse(), ...words]);

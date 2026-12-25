@@ -63,28 +63,36 @@ export interface DialogData {
   text: string;
   actions: { label: string; kind?: string; id: string; run?: () => void }[];
 }
-export function Dialog({ data, onClose }: { data: DialogData; onClose: () => void }) {
+/** A panel over the screen. Escape or a tap outside closes it. */
+export function Sheet({ role = 'dialog', title, text, onClose, id, children }: {
+  role?: string; title: string; text: string; onClose: () => void; id: string; children: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    box.current?.querySelector('button')?.focus({ preventScroll: true });
+    box.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('keydown', onKey); before?.focus?.({ preventScroll: true }); };
   }, []);
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-p" ref={box}
-        onClick={(e) => e.stopPropagation()} data-testid="dialog">
-        <h2 id="dlg-t">{data.title}</h2>
-        <p id="dlg-p">{data.text}</p>
-        {data.actions.map((a) => (
-          <Button key={a.id} kind={a.kind ?? 'soft'} onClick={() => { onClose(); a.run?.(); }} data-testid={a.id}>{a.label}</Button>
-        ))}
+      <div className="dialog" role={role} aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-p" ref={box} tabIndex={-1}
+        onClick={(e) => e.stopPropagation()} data-testid={id}>
+        <h2 id="dlg-t">{title}</h2>
+        <p id="dlg-p">{text}</p>
+        {children}
       </div>
     </div>
   );
 }
+export const Dialog = ({ data, onClose }: { data: DialogData; onClose: () => void }) => (
+  <Sheet role="alertdialog" title={data.title} text={data.text} onClose={onClose} id="dialog">
+    {data.actions.map((a) => (
+      <Button key={a.id} kind={a.kind ?? 'soft'} onClick={() => { onClose(); a.run?.(); }} data-testid={a.id}>{a.label}</Button>
+    ))}
+  </Sheet>
+);
 
 // ----- pictures -----
 const PETAL = 'M0 -17 C9 -25 9 -39 0 -47 C-9 -39 -9 -25 0 -17Z';
@@ -101,6 +109,13 @@ export function Logo({ size = 120 }: { size?: number }) {
     </svg>
   );
 }
+
+/** A large, faint flower behind the content. */
+export const Petals = () => (
+  <svg className="petals" viewBox="-50 -50 100 100" aria-hidden="true">
+    {Array.from({ length: PETALS }, (_, i) => <path key={i} d={PETAL} transform={`rotate(${(i + 0.5) * (360 / PETALS)})`} />)}
+  </svg>
+);
 
 const PETALS = 12;
 /** The clock: a flower that loses its petals one by one. */
@@ -135,6 +150,10 @@ const ICONS: Record<string, ReactNode> = {
   close: <><path d="M6 6l12 12" /><path d="M18 6L6 18" /></>,
   check: <path d="M5 13l4.5 4.5L19 7" />,
   next: <><path d="M5 6l6 6-6 6" /><path d="M13 6l6 6-6 6" /></>,
+  play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />,
+  help: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1.1.9-1.1 1.8" /><path d="M12 16.8v.1" /></>,
+  gear: <><path d="M4 7h8M18 7h2M4 17h2M12 17h8" /><circle cx="15" cy="7" r="2.6" /><circle cx="9" cy="17" r="2.6" /></>,
+  edit: <><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z" /><path d="M14 6.5l3.5 3.5" /></>,
   down: <path d="M6 9l6 6 6-6" />,
   // the three rounds
   r0: <><path d="M4 5h16v11H11l-5 4v-4H4z" /><path d="M8 9h8M8 12.5h5" /></>,

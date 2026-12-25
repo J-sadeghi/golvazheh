@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Button, Confetti, FlowerClock, Icon, useI18n } from '../app/ui.tsx';
+import { Button, Confetti, FlowerClock, Icon, Petals, useI18n } from '../app/ui.tsx';
 import { useNow } from '../app/hooks.ts';
 import { canSkip, currentCard, isPaused, nextTeamIndex, ranking, teamIndex, timeLeft, totals, type Game } from '../game/game.ts';
 
@@ -7,6 +7,7 @@ export interface PlayProps {
   game: Game;
   onStart: () => void; onCorrect: () => void; onSkip: () => void; onUndo: () => void; onPause: () => void; onResume: () => void;
   onNextTurn: () => void; onNextRound: () => void; onHome: () => void; onAgain: () => void; onNew: () => void;
+  onScores: () => void;
 }
 
 export function Play(p: PlayProps) {
@@ -24,23 +25,44 @@ const HomeButton = ({ onHome }: { onHome: () => void }) => {
   return <button type="button" className="icon-btn corner" onClick={onHome} aria-label={t.home} data-testid="home"><Icon name="home" size={22} /></button>;
 };
 
-function Ready({ game: g, onStart, onHome }: PlayProps) {
+/** Everyone's points; opens the panel that corrects them. */
+function ScoreBar({ game: g, onScores }: PlayProps) {
+  const { t, num } = useI18n();
+  const sum = totals(g);
+  return (
+    <button type="button" className="scorebar" onClick={onScores} data-testid="edit-scores">
+      <span className="sb-head"><span>{t.scores}</span><span className="sb-edit"><Icon name="edit" size={16} />{t.editScores}</span></span>
+      <span className="sb-teams">
+        {g.teams.map((team, i) => <span key={i} className={`c-${team.color}`}><small dir="auto">{team.name}</small><b data-testid={`total-${i}`}>{num(sum[i])}</b></span>)}
+      </span>
+    </button>
+  );
+}
+const EditLink = ({ onScores }: PlayProps) => {
+  const { t } = useI18n();
+  return <button type="button" className="pill" onClick={onScores} data-testid="edit-scores"><Icon name="edit" size={18} />{t.editScores}</button>;
+};
+
+function Ready(p: PlayProps) {
+  const { game: g, onStart, onHome } = p;
   const { t, num, fill } = useI18n();
   const team = g.teams[teamIndex(g)];
   return (
     <main className={`screen flood c-${team.color}`} data-testid="ready">
       <HomeButton onHome={onHome} />
       <div className="ready-round">
-        <Icon name={`r${g.round}`} size={44} />
+        <ol className="steps" aria-hidden="true">{t.rounds.map((r, i) => <li key={r} className={i === g.round ? 'on' : ''}><Icon name={`r${i}`} size={i === g.round ? 34 : 20} /></li>)}</ol>
         <span>{fill(t.round, { n: g.round + 1 })}</span>
         <h2>{t.rounds[g.round]}</h2>
         <p>{t.shortRules[g.round]}</p>
       </div>
       <div className="ready-team">
+        <Petals />
         <span>{t.turnOf}</span>
         <h1 dir="auto" data-testid="team">{team.name}</h1>
         <small>{num(g.queue.length)} {t.wordsLeft}</small>
       </div>
+      <ScoreBar {...p} />
       <Button kind="paper" className="big" onClick={onStart} data-testid="start-turn">{t.readyStart}</Button>
     </main>
   );
@@ -73,14 +95,15 @@ function Turn({ game: g, onCorrect, onSkip, onUndo, onPause }: PlayProps) {
       <div className="answers">
         <Button kind="green" onClick={onCorrect} data-testid="correct"><Icon name="check" size={28} />{t.correct}</Button>
         <Button kind="orange" onClick={onSkip} disabled={!canSkip(g)} data-testid="skip">
-          <span>{t.skip}{g.skipLimit > 0 && <small>{fill(t.skipsLeft, { n: g.skipLimit - g.turn.skips })}</small>}</span>
+          <span>{t.skip}{g.skipLimit > 0 && <small>{fill(t.skipsLeft, { n: Math.max(0, g.skipLimit - g.turn.skips) })}</small>}</span>
         </Button>
       </div>
     </main>
   );
 }
 
-function Paused({ game: g, onResume, onHome }: PlayProps) {
+function Paused(p: PlayProps) {
+  const { game: g, onResume, onHome } = p;
   const { t, num } = useI18n();
   const team = g.teams[teamIndex(g)];
   const seconds = Math.ceil(g.turn.left / 1000);
@@ -91,12 +114,14 @@ function Paused({ game: g, onResume, onHome }: PlayProps) {
         <span data-testid="clock">{num(seconds)}</span>
       </FlowerClock>
       <div><h1>{t.paused}</h1><p className="sub" dir="auto">{team.name}</p></div>
-      <Button className="big" onClick={onResume} data-testid="resume">{t.resume}</Button>
+      <ScoreBar {...p} />
+      <Button className="big" onClick={onResume} data-testid="resume"><Icon name="play" />{t.resume}</Button>
     </main>
   );
 }
 
-function TurnEnd({ game: g, onUndo, onNextTurn, onHome }: PlayProps) {
+function TurnEnd(p: PlayProps) {
+  const { game: g, onUndo, onNextTurn, onHome } = p;
   const { t, num } = useI18n();
   const team = g.teams[teamIndex(g)];
   const next = g.teams[nextTeamIndex(g)];
@@ -104,15 +129,17 @@ function TurnEnd({ game: g, onUndo, onNextTurn, onHome }: PlayProps) {
     <main className={`screen centered c-${team.color}`} data-testid="turn-end">
       <HomeButton onHome={onHome} />
       <h1>{t.timeUp}</h1>
-      <div className="big-score"><b data-testid="turn-score">{num(g.turn.score)}</b><span>{t.guessed}</span><small dir="auto">{team.name}</small></div>
+      <div className="big-score"><div className="flower"><Petals /><b data-testid="turn-score">{num(g.turn.score)}</b></div><span><bdi>{team.name}</bdi> · {t.guessed}</span></div>
       {g.turn.undo && <button type="button" className="link" onClick={onUndo} data-testid="undo">{t.undoLast}</button>}
+      <ScoreBar {...p} />
       <div className={`next-team c-${next.color}`}><span>{t.nextTeam}</span><b dir="auto" data-testid="next-team">{next.name}</b></div>
       <Button className="big" onClick={onNextTurn} data-testid="next-turn">{t.next}</Button>
     </main>
   );
 }
 
-function RoundEnd({ game: g, onUndo, onNextRound, onHome }: PlayProps) {
+function RoundEnd(p: PlayProps) {
+  const { game: g, onUndo, onNextRound, onHome } = p;
   const { t, num, fill } = useI18n();
   const sum = totals(g);
   return (
@@ -129,7 +156,10 @@ function RoundEnd({ game: g, onUndo, onNextRound, onHome }: PlayProps) {
           ))}
         </tbody>
       </table>
-      <button type="button" className="link" onClick={onUndo} hidden={!g.turn.undo} data-testid="undo">{t.undoLast}</button>
+      <div className="links">
+        <EditLink {...p} />
+        {g.turn.undo && <button type="button" className="link" onClick={onUndo} data-testid="undo">{t.undoLast}</button>}
+      </div>
       <div className="grow" />
       <div className="next-round">
         <span className="rule-icon"><Icon name={`r${g.round + 1}`} size={28} /></span>
@@ -140,7 +170,8 @@ function RoundEnd({ game: g, onUndo, onNextRound, onHome }: PlayProps) {
   );
 }
 
-function Result({ game: g, onUndo, onAgain, onNew, onHome }: PlayProps) {
+function Result(p: PlayProps) {
+  const { game: g, onUndo, onAgain, onNew, onHome } = p;
   const { t, num } = useI18n();
   const rows = ranking(g);
   const winners = rows.filter((r) => r.rank === 1).map((r) => g.teams[r.team]);
@@ -165,10 +196,13 @@ function Result({ game: g, onUndo, onAgain, onNew, onHome }: PlayProps) {
           ))}
         </tbody>
       </table>
-      <button type="button" className="link" onClick={onUndo} hidden={!g.turn.undo} data-testid="undo">{t.undoLast}</button>
+      <div className="links">
+        <EditLink {...p} />
+        {g.turn.undo && <button type="button" className="link" onClick={onUndo} data-testid="undo">{t.undoLast}</button>}
+      </div>
       <div className="grow" />
       <div className="stack">
-        <Button className="big" onClick={onAgain} data-testid="again">{t.playAgain}</Button>
+        <Button className="big" onClick={onAgain} data-testid="again"><Icon name="play" />{t.playAgain}</Button>
         <div className="pair">
           <Button kind="soft" onClick={onNew} data-testid="result-new">{t.newGameShort}</Button>
           <Button kind="soft" onClick={onHome} data-testid="result-home">{t.home}</Button>

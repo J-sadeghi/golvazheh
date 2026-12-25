@@ -49,6 +49,12 @@ export function countWords(raw: string): number {
 
 export const detectLang = (raw: string): Lang => (/[\u0600-\u06ff]/.test(raw) ? 'fa' : 'en');
 
+/** The language of a word follows its letters; `chosen` decides when they do not tell (numbers, or both alphabets). */
+export const langOf = (raw: string, chosen: Lang): Lang => {
+  const fa = /[\u0600-\u06ff]/.test(raw); const en = /[a-z]/i.test(raw);
+  return fa === en ? chosen : fa ? 'fa' : 'en';
+};
+
 export type Reject = 'empty' | 'tooLong' | 'duplicate';
 
 /** Checks one custom entry. `taken` holds the keys that already exist. */

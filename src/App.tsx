@@ -3,7 +3,7 @@ import { setFeedback, unlockAudio } from './app/feedback.ts';
 import { useBackButton, useBank, useGame, useInstall, useWakeLock } from './app/hooks.ts';
 import { applyPendingUpdate, setReloadGuard } from './app/registerSW.ts';
 import { Dialog, I18nContext, makeI18n, type DialogData } from './app/ui.tsx';
-import { correct, isPaused, newGame, nextRound, nextTurn, pause, resume, skip, startTurn, undo } from './game/game.ts';
+import { adjust, correct, isPaused, newGame, nextRound, nextTurn, pause, resume, skip, startTurn, undo } from './game/game.ts';
 import { shuffle } from './game/random.ts';
 import { countEligible, langsOf, remember, selectWords, type Filter } from './game/select.ts';
 import {
@@ -17,6 +17,7 @@ import { Home, PickLanguage } from './screens/Home.tsx';
 import { MyWords } from './screens/MyWords.tsx';
 import { Play } from './screens/Play.tsx';
 import { Rules } from './screens/Rules.tsx';
+import { Scores } from './screens/Scores.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { Setup } from './screens/Setup.tsx';
 
@@ -28,6 +29,7 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(() => loadSettings(prefs.lang));
   const [screen, setScreen] = useState<Screen>('home');
   const [dialog, setDialog] = useState<DialogData | null>(null);
+  const [editing, setEditing] = useState(false); // the score panel
   const [entered, setEnteredState] = useState(loadEntered);
   const [myWords, setMyWordsState] = useState(loadMyWords);
   const [useMine, setUseMine] = useState(true);
@@ -37,7 +39,10 @@ export default function App() {
   const i18n = useMemo(() => makeI18n(prefs.lang), [prefs.lang]);
   const { t, fill } = i18n;
 
-  const updatePrefs = (p: Partial<Preferences>) => { const next = { ...prefs, ...p }; setSaved(next); savePrefs(next); };
+  const updatePrefs = (p: Partial<Preferences>) => {
+    const next = { ...prefs, ...p }; setSaved(next); savePrefs(next);
+    if (p.skipLimit != null) act((g) => ({ ...g, skipLimit: p.skipLimit! })); // also for the unfinished game
+  };
   const updateSettings = (s: Settings) => { setSettings(s); saveSettings(s); };
   const setEntered = (l: Card[]) => { setEnteredState(l); saveEntered(l); };
   const setMyWords = (l: Card[]) => { setMyWordsState(l); saveMyWords(l); };
@@ -74,6 +79,7 @@ export default function App() {
   };
   useBackButton(screen !== 'home', () => {
     if (dialog) setDialog(null);
+    else if (editing) setEditing(false);
     else if (screen === 'game' && game?.phase === 'play' && !isPaused(game)) act(pause);
     else if (screen === 'entry') setScreen('setup');
     else if (screen === 'words') setScreen('settings');
@@ -94,7 +100,7 @@ export default function App() {
     saveHistory(remember(history, picked, bank!));
     const teams = s.teams.map((x, i) => ({ ...x, name: x.name.trim() || t.defaultTeams[i] }));
     setGame(newGame(s, teams, words, prefs.skipLimit));
-    setEntered([]);
+    if (s.source !== 'auto') setEntered([]);
     setScreen('game');
   };
 
@@ -175,7 +181,8 @@ export default function App() {
         onCorrect={() => act(correct)} onSkip={() => act(skip)} onUndo={() => act(undo)}
         onPause={() => act(pause)} onResume={() => { unlockAudio(); act(resume); }}
         onNextTurn={() => act(nextTurn)} onNextRound={() => act((g) => nextRound(g))}
-        onAgain={() => { unlockAudio(); if (bank) start(); }} onNew={() => { setGame(null); setScreen('setup'); }} />
+        onScores={() => setEditing(true)}
+        onAgain={() => { unlockAudio(); if (bank) start(); else { setGame(null); setScreen('setup'); } }} onNew={() => { setGame(null); setScreen('setup'); }} />
     );
   } else {
     view = (
@@ -188,7 +195,8 @@ export default function App() {
   return (
     <I18nContext.Provider value={i18n}>
       <div className="app" lang={prefs.lang} dir={t.dir}>
-        <div className="view" key={key}>{view}</div>
+        <div className="view" key={key} inert={!!dialog || editing}>{view}</div>
+        {editing && game && <Scores game={game} onAdjust={(round, team, delta) => act((g) => adjust(g, round, team, delta))} onClose={() => setEditing(false)} />}
         {dialog && <Dialog data={dialog} key={dialog.title} onClose={() => setDialog(null)} />}
       </div>
     </I18nContext.Provider>

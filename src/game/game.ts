@@ -70,9 +70,12 @@ export function newGame(settings: Settings, teams: Team[], words: Card[], skipLi
 export const teamIndex = (g: Game): number => g.order[g.pos % g.order.length];
 export const nextTeamIndex = (g: Game): number => g.order[(g.pos + 1) % g.order.length];
 export const currentCard = (g: Game): Card | null => g.words.find((w) => w.id === g.queue[0]) ?? null;
-export const timeLeft = (g: Game, now: number): number => (g.turn.endAt == null ? g.turn.left : Math.max(0, g.turn.endAt - now));
+export const timeLeft = (g: Game, now: number): number =>
+  (g.turn.endAt == null ? g.turn.left : Math.min(g.settings.seconds * 1000, Math.max(0, g.turn.endAt - now)));
 export const totals = (g: Game): number[] => g.teams.map((_, t) => g.scores.reduce((sum, r) => sum + r[t], 0));
 export const isPaused = (g: Game): boolean => g.phase === 'play' && g.turn.endAt == null;
+/** Scores may be corrected whenever the clock stands still. */
+export const canAdjust = (g: Game): boolean => g.phase !== 'play' || isPaused(g);
 export const canSkip = (g: Game): boolean => g.queue.length > 1 && (!g.skipLimit || g.turn.skips < g.skipLimit);
 
 /** Best team first; equal scores share a rank. */
@@ -84,7 +87,7 @@ export function ranking(g: Game): { team: number; total: number; rank: number }[
 
 // ----- moves -----
 const addPoints = (g: Game, n: number): number[][] =>
-  g.scores.map((r, i) => (i === g.round ? r.map((s, t) => (t === teamIndex(g) ? s + n : s)) : r));
+  g.scores.map((r, i) => (i === g.round ? r.map((s, t) => (t === teamIndex(g) ? Math.max(0, s + n) : s)) : r));
 
 export function startTurn(g: Game, now: number): Game {
   if (g.phase !== 'ready') return g;
@@ -100,8 +103,13 @@ function expire(g: Game): Game {
 }
 
 /** Call this often while the clock runs. */
-export const tick = (g: Game, now: number): Game =>
-  (g.phase === 'play' && g.turn.endAt != null && now >= g.turn.endAt ? expire(g) : g);
+export function tick(g: Game, now: number): Game {
+  if (g.phase !== 'play' || g.turn.endAt == null) return g;
+  if (now >= g.turn.endAt) return expire(g);
+  // The phone's clock was set back: a turn never becomes longer than chosen.
+  const latest = now + g.settings.seconds * 1000;
+  return g.turn.endAt > latest ? { ...g, turn: { ...g.turn, endAt: latest, lastTap: 0 } } : g;
+}
 
 /** Common checks for the two answer buttons. Returns the state to use instead when the tap does not count. */
 function refuse(g: Game, now: number): Game | null {
@@ -150,11 +158,19 @@ export function undo(g: Game, now: number): Game {
 export const pause = (g: Game, now: number): Game => {
   if (g.phase !== 'play' || g.turn.endAt == null) return g;
   if (now >= g.turn.endAt) return expire(g);
-  return { ...g, turn: { ...g.turn, left: g.turn.endAt - now, endAt: null } };
+  return { ...g, turn: { ...g.turn, left: timeLeft(g, now), endAt: null } };
 };
 
 export const resume = (g: Game, now: number): Game =>
   (isPaused(g) ? { ...g, turn: { ...g.turn, endAt: now + g.turn.left } } : g);
+
+/** Corrects the points of a team by hand, in the current round or an earlier one. Never below zero. */
+export function adjust(g: Game, round: number, team: number, delta: number): Game {
+  if (!canAdjust(g) || round > g.round || g.scores[round]?.[team] == null) return g;
+  const value = Math.max(0, g.scores[round][team] + delta);
+  if (value === g.scores[round][team]) return g;
+  return { ...g, scores: g.scores.map((r, i) => (i === round ? r.map((s, t) => (t === team ? value : s)) : r)) };
+}
 
 export const nextTurn = (g: Game): Game =>
   (g.phase === 'turnEnd' ? { ...g, phase: 'ready', pos: (g.pos + 1) % g.order.length, turn: freshTurn(g) } : g);
@@ -174,7 +190,8 @@ export function restore(raw: unknown, seen: number): Game | null {
   const g = raw as Game | null;
   const ok = g && g.version === 1 && Array.isArray(g.words) && g.words.length > 0 && Array.isArray(g.queue)
     && Array.isArray(g.teams) && g.teams.length >= 2 && Array.isArray(g.order) && g.order.length === g.teams.length
-    && Array.isArray(g.scores) && g.scores.length === ROUNDS && g.turn && g.settings
+    && Array.isArray(g.scores) && g.scores.length === ROUNDS
+    && g.scores.every((r) => Array.isArray(r) && r.length === g.teams.length && r.every(Number.isFinite)) && g.turn && g.settings
     && g.queue.every((id) => g.words.some((w) => w.id === id))
     && (g.queue.length > 0 || g.phase === 'roundEnd' || g.phase === 'result');
   if (!ok) return null;

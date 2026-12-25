@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canSkip, correct, currentCard, isPaused, newGame, nextRound, nextTurn, pause, ranking, restore, resume, skip, startTurn,
+  adjust, canSkip, correct, currentCard, isPaused, newGame, nextRound, nextTurn, pause, ranking, restore, resume, skip, startTurn,
   teamIndex, tick, timeLeft, totals, undo, type Game,
 } from '../src/game/game.ts';
 import { defaultSettings } from '../src/game/storage.ts';
@@ -157,6 +157,39 @@ test('200 complete games: every round uses the same words and every word gives o
   }
 });
 
+test('scores can be corrected by hand whenever the clock stands still', () => {
+  let g = make(5, 3);
+  g = adjust(g, 0, 1, 1);
+  assert.deepEqual(g.scores[0], [0, 1, 0]);
+  assert.equal(adjust(g, 0, 0, -1), g, 'never below zero');
+  assert.equal(adjust(g, 1, 0, 1), g, 'not for a round that has not started');
+  assert.equal(adjust(g, 0, 7, 1), g, 'unknown team');
+  g = startTurn(g, T0);
+  assert.equal(adjust(g, 0, 0, 1), g, 'not while the clock runs');
+  const me = teamIndex(g);
+  g = pause(correct(g, T0 + 1000), T0 + 2000);
+  const before = g.turn;
+  g = adjust(g, 0, me, -9);
+  assert.equal(g.scores[0][me], 0);
+  assert.equal(g.turn, before, 'clock, word and turn stay as they are');
+  // Undo after the points were already taken away must not go below zero.
+  const back = undo(resume(g, T0 + 3000), T0 + 3500);
+  assert.ok(back.scores.flat().every((s) => s >= 0));
+  const end = playAll(make(5, 2));
+  const [a, b] = totals(end);
+  const fixed = adjust(end, 0, a >= b ? 1 : 0, 50);
+  assert.equal(fixed.phase, 'result');
+  assert.equal(ranking(fixed)[0].team, a >= b ? 1 : 0, 'the winner follows');
+});
+
+test('a phone clock that is set back never makes a turn longer', () => {
+  const g = startTurn(make(), T0);
+  const t = tick(g, T0 - 3_600_000);
+  assert.equal(timeLeft(t, T0 - 3_600_000), 60000);
+  assert.equal(tick(t, T0 - 3_600_000 + 60000).phase, 'turnEnd');
+  assert.ok(pause(g, T0 - 3_600_000).turn.left <= 60000);
+});
+
 test('ranking and ties', () => {
   const g = { ...make(5, 3), scores: [[1, 3, 1], [2, 0, 2], [0, 0, 0]] };
   assert.deepEqual(ranking(g).map((r) => r.rank), [1, 1, 1]);
@@ -178,5 +211,5 @@ test('save and restore: comes back paused with the right time; damaged data is r
   assert.deepEqual(back.queue, g.queue);
   assert.equal(timeLeft(restore(saved, 0)!, 0), 60000, 'never more than a full turn');
   assert.equal(restore(saved, T0 + 70000)!.phase, 'turnEnd');
-  for (const bad of [null, {}, 5, { ...saved, queue: ['nope'] }, { ...saved, words: [] }, { ...saved, version: 9 }]) assert.equal(restore(bad, 0), null);
+  for (const bad of [null, {}, 5, { ...saved, queue: ['nope'] }, { ...saved, words: [] }, { ...saved, version: 9 }, { ...saved, scores: [[], [], []] }]) assert.equal(restore(bad, 0), null);
 });

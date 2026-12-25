@@ -73,7 +73,8 @@ async function sizes(lang) {
     const phones = [[320, 568], [360, 640], [375, 667], [412, 915], [430, 932], [768, 1024], [740, 360]];
     const words = [['Procrastination', 'en'], ['Jack-o\'-lantern', 'en'], ['Mispronunciation Championship', 'en'], ['Tea', 'en'], ['تخم‌مرغ شانسی', 'fa'], ['خواستگاری', 'fa'], ['مادرشوهر سختگیر', 'fa']];
     for (const [width, height] of phones) {
-      const p = await open({ lang, viewport: { width, height }, store: { settings: SETTINGS } });
+      const names = lang === 'fa' ? ['مادربزرگ‌های پرواز', 'همسایه‌های پرسروصدا'] : ['The Flying Grandmas!', 'Extraordinarily Loud']; // the longest names allowed
+      const p = await open({ lang, viewport: { width, height }, store: { settings: { ...SETTINGS, teams: names.map((name, i) => ({ name, color: ['rose', 'lapis'][i] })) } } });
       await startGame(p);
       await p.fits(`ready ${lang} ${width}`); await p.noOverflow('ready');
       await p.tap('start-turn');
@@ -90,6 +91,11 @@ async function sizes(lang) {
       }
       await p.fits(`turn ${lang} ${width}`); await p.noOverflow(`turn ${lang} ${width}`); await p.small(`turn ${width}`);
       if (lang === 'fa' && (width === 320 || width === 740)) await p.shot(`80-turn-${width}`);
+      await p.tap('pause'); await p.fits(`paused ${lang} ${width}`); if (width === 740) await p.shot(`82-paused-${lang}`); await p.tap('resume');
+      await p.answer(); await p.page.clock.runFor(61000); await p.wait('turn-end'); await p.fits(`turn end ${lang} ${width}`); await p.noOverflow('turn end');
+      if (width === 740 || width === 320) await p.shot(`83-turn-end-${width}-${lang}`);
+      await p.tap('next-turn'); await p.shot(`84-ready-${width}-${lang}`);
+      await p.tap('edit-scores'); await p.wait('scores'); await p.noOverflow('score panel'); await p.page.getByTestId('scores-done').scrollIntoViewIfNeeded(); await p.tap('scores-done');
       await p.ctx.close();
     }
   }
@@ -108,7 +114,8 @@ const tests = {
     await p.fits('home');
     for (const id of ['rules', 'settings', 'new-game']) { await p.tap(id); await p.noOverflow(id); await p.small(id); await p.shot(`02-${id}-fa`); await p.tap('back'); }
     const text = await p.page.evaluate(async () => document.body.innerText);
-    assert.doesNotMatch(text.replace('Golvazheh', ''), /[A-Za-z0-9]/, 'Persian home has Latin text or digits');
+    assert.match(text, /Made by Jafar Sadeghi/);
+    assert.doesNotMatch(text.replace('Golvazheh', '').replace('Made by Jafar Sadeghi', ''), /[A-Za-z0-9]/, 'Persian home has Latin text or digits');
   },
   async 'a complete English game: same words in all rounds, right scores'() {
     const p = await open({ store: { settings: { ...SETTINGS, teams: [{ name: 'Foxes', color: 'rose' }, { name: 'Owls', color: 'lapis' }, { name: 'Bears', color: 'saffron' }] } } });
@@ -295,6 +302,100 @@ const tests = {
       await p.wait('result'); await p.noOverflow(`result ${lang}`); await p.shot(`81-result-320-${lang}`);
       await p.tap('result-home'); assert.equal(await p.has('continue'), false);
     }
+  },
+  async 'scores can be corrected at every step, in both languages'() {
+    for (const lang of ['en', 'fa']) {
+      const teams = ['rose', 'lapis', 'saffron'].map((color) => ({ name: '', color }));
+      const p = await open({ lang, store: { settings: { ...SETTINGS, teams } } });
+      const scores = async () => (await p.game()).scores;
+      const plain = (x) => x.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+      const edit = async (fn) => { await p.tap('edit-scores'); await p.wait('scores'); await fn(); await p.noOverflow('score panel'); await p.small('score panel'); await p.tap('scores-done'); assert.equal(await p.has('scores'), false); };
+      await startGame(p); await p.wait('ready');
+      await edit(async () => { // before the first turn
+        assert.equal(await p.page.getByTestId('minus-0').isDisabled(), true, 'never below zero');
+        await p.tap('plus-0'); await p.tap('plus-0'); await p.tap('minus-0');
+        assert.equal(plain(await p.text('points-0')), '1');
+        assert.equal(await p.page.evaluate(() => document.querySelector('.view').inert), true);
+        await p.shot(`14-edit-ready-${lang}`);
+      });
+      assert.equal(plain(await p.text('total-0')), '1');
+      await p.shot(`14-ready-bar-${lang}`);
+      await p.tap('start-turn'); assert.equal(await p.has('edit-scores'), false, 'not while the clock runs');
+      await p.answer(); await p.tap('pause'); await p.shot(`14-paused-${lang}`);
+      const left = (await p.game()).turn.left;
+      await edit(async () => { await p.tap('plus-1'); await p.page.clock.runFor(5000); });
+      assert.equal((await p.game()).turn.left, left, 'editing costs no time');
+      await p.page.reload(); await p.tap('continue');
+      assert.equal(plain(await p.text('total-1')), String((await scores())[0][1]), 'edits are saved');
+      await p.tap('resume'); await p.page.clock.runFor(61000); await p.wait('turn-end'); await p.shot(`14-turn-end-${lang}`);
+      await edit(async () => { await p.tap('plus-2'); });
+      const sum0 = (await scores())[0].reduce((a, b) => a + b, 0); assert.equal(sum0, 4);
+      await p.tap('next-turn'); await p.tap('start-turn'); for (let i = 0; i < 4; i++) await p.answer();
+      await p.wait('round-end'); await edit(async () => { await p.tap('plus-0'); });
+      await p.shot(`14-round-end-${lang}`);
+      await p.tap('next-round');
+      await edit(async () => { // an earlier round
+        await p.tap('score-round-0'); await p.tap('minus-0'); await p.shot(`14-edit-round-${lang}`);
+        await p.tap('score-round-1'); await p.tap('plus-0');
+      });
+      assert.equal((await scores())[0].reduce((a, b) => a + b, 0), 8);
+      assert.equal((await scores())[1][0], 1);
+      for (let r = 1; r < 3; r++) { await p.tap('start-turn'); for (let i = 0; i < 5; i++) await p.answer(); if (r < 2) await p.tap('next-round'); }
+      await p.wait('result');
+      await edit(async () => { for (let i = 0; i < 12; i++) await p.tap('plus-1'); }); // the winner follows the points
+      assert.match(await p.text('winner'), lang === 'en' ? /Lotus/ : /نیلوفر/);
+      await p.shot(`14-result-${lang}`);
+      await p.tap('edit-scores'); await p.page.keyboard.press('Escape'); assert.equal(await p.has('scores'), false);
+      await p.tap('edit-scores'); await p.page.goBack(); await p.page.waitForFunction(() => !document.querySelector('[data-testid=scores]')); assert.ok(await p.has('result'), 'Back closes only the panel');
+      await p.ctx.close();
+    }
+  },
+  async 'the credit is in English in both languages'() {
+    for (const lang of ['fa', 'en']) {
+      const p = await open({ lang });
+      assert.equal(await p.text('credit'), 'Made by Jafar Sadeghi');
+      assert.equal(await p.page.getByTestId('credit').getAttribute('dir'), 'ltr');
+      await p.tap('settings'); assert.match(await p.page.locator('.version').innerText(), /Made by Jafar Sadeghi/);
+      await p.shot(`15-settings-${lang}`);
+      await p.ctx.close();
+    }
+  },
+  async 'secret words survive an automatic game; personal words follow their alphabet'() {
+    const p = await open({ store: { settings: SETTINGS, entered: [{ id: 'own_tea', word: 'Tea', language: 'en' }] } });
+    await p.tap('settings'); await p.tap('my-words'); await p.page.getByTestId('my-input').fill('عمه مهین\nUncle Bob'); await p.tap('my-add');
+    const mine = await p.page.evaluate(() => JSON.parse(localStorage.getItem('golvazheh.mywords')));
+    assert.deepEqual(Object.fromEntries(mine.map((w) => [w.word, w.language])), { 'عمه مهین': 'fa', 'Uncle Bob': 'en' });
+    await p.tap('back'); await p.tap('back'); await startGame(p); await p.wait('ready');
+    assert.ok(await p.page.evaluate(() => localStorage.getItem('golvazheh.entered')));
+  },
+  async 'random tapping for a long time never breaks the game'() {
+    const run = async (seed) => {
+      const lang = seed % 2 ? 'fa' : 'en';
+      let s = seed * 7919 + 1; const rnd = (n) => { s = (s * 48271) % 2147483647; return s % n; };
+      const p = await open({ lang, store: { settings: { ...SETTINGS, wordLang: 'mixed', count: 5, seconds: 30, teams: ['rose', 'teal', 'clay'].map((color) => ({ name: '', color })) } } });
+      const seen = new Set();
+      for (let i = 0; i < 220; i++) {
+        const ids = await p.page.evaluate(() => [...document.querySelectorAll('[data-testid]')].filter((e) => e.matches('button') && !e.disabled && !e.closest('[inert]')).map((e) => e.dataset.testid));
+        assert.ok(ids.length, `seed ${seed} step ${i}: nothing to press`);
+        // Mostly play on; wander off sometimes.
+        const good = ids.filter((x) => /^(start|start-turn|correct|skip|undo|next-turn|next-round|continue|new-game|resume|again|yes|scores-done|plus-|minus-|edit-scores|score-round|entry-done|fill|use-all)/.test(x));
+        const pool = good.length && rnd(10) < 8 ? good : ids; const id = pool[rnd(pool.length)];
+        await p.page.evaluate((x) => document.querySelector(`[data-testid="${x}"]`).click(), id);
+        await p.page.clock.runFor([50, 400, 400, 1500, 9000][rnd(5)]);
+        const st = await p.page.evaluate(() => { const g = JSON.parse(localStorage.getItem('golvazheh.game')); const m = document.querySelector('main');
+          return { g, screen: m?.dataset.testid ?? m?.className, wide: document.documentElement.scrollWidth > innerWidth, word: document.querySelector('[data-testid=word]')?.textContent }; });
+        seen.add(st.screen); assert.ok(st.screen, `seed ${seed} step ${i} (${id}): empty screen`); assert.equal(st.wide, false, `seed ${seed} ${id}: too wide`);
+        if (st.g) {
+          assert.ok(st.g.scores.flat().every((x) => Number.isInteger(x) && x >= 0), `seed ${seed} ${id}: scores ${JSON.stringify(st.g.scores)}`);
+          assert.equal(new Set(st.g.queue).size, st.g.queue.length); assert.ok(st.g.turn.left >= 0 && st.g.turn.left <= st.g.settings.seconds * 1000);
+        }
+        if (st.screen === 'turn') assert.ok(st.word, 'a word on the card');
+        if (rnd(60) === 0) await p.page.reload();
+      }
+      await p.ctx.close(); return seen;
+    };
+    const all = new Set((await Promise.all([1, 2, 3, 4].map(run))).flatMap((x) => [...x]));
+    for (const x of ['ready', 'turn', 'paused', 'turn-end', 'round-end']) assert.ok(all.has(x), `never reached ${x}`);
   },
   async 'a mistaken last answer can be undone after the round has ended'() {
     const p = await open({ store: { settings: SETTINGS } });

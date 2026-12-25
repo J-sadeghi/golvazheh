@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Choice, Icon, Toggle, TopBar, useI18n, type DialogData } from '../app/ui.tsx';
 import { canVibrate } from '../app/feedback.ts';
-import { VERSION } from '../config.ts';
+import { CREDIT, VERSION } from '../config.ts';
 import { clearHistory } from '../game/storage.ts';
 import type { Lang, Preferences } from '../game/types.ts';
 import { TEXT } from '../i18n/index.ts';
@@ -43,7 +43,7 @@ export function SettingsScreen({ prefs, update, onBack, onMyWords, onReset, ask 
         })} data-testid="reset"><span>{t.reset}</span></button>
       </section>
       <p className="message" role="status">{cleared && t.historyCleared}</p>
-      <p className="version">{t.version} {num(VERSION)}</p>
+      <p className="version">{t.version} {num(VERSION)}<bdi className="credit" lang="en" dir="ltr">{CREDIT}</bdi></p>
     </main>
   );
 }
