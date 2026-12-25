@@ -58,7 +58,7 @@ export default function App() {
 
   // The colour of the phone's status bar follows the screen.
   useEffect(() => {
-    const el = document.querySelector('.screen');
+    const el = document.querySelector('.brand') ?? document.querySelector('.screen');
     if (el) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(el).backgroundColor);
   });
 
